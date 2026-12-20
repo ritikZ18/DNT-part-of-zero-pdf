@@ -28,6 +28,11 @@
     .dnt-theme-story { display:flex; align-items:center; justify-content:space-between; gap:18px; width:100%; margin:20px 0 34px; padding:16px 18px; border:1px solid var(--line); border-radius:14px; background:linear-gradient(120deg,var(--surface),color-mix(in srgb,var(--accent) 55%,var(--surface))); }
     .dnt-theme-story strong { display:block; font-size:14px; }
     .dnt-theme-story span { color:var(--muted); font-size:12px; }
+    .dnt-settings { position:relative; }
+    .dnt-settings>summary { list-style:none; border:1px solid var(--line); border-radius:8px; padding:7px 10px; cursor:pointer; }
+    .dnt-settings>summary::-webkit-details-marker { display:none; }
+    .dnt-settings-panel { position:absolute; top:44px; right:0; z-index:5; width:min(420px,calc(100vw - 32px)); padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 18px 50px rgb(0 0 0 / 22%); }
+    .dnt-settings-panel .dnt-theme-story { margin:0 0 12px; }
     .dnt-story-boxes { display:flex; gap:7px; }
     .dnt-story-box { width:34px; height:34px; border-radius:9px; box-shadow:inset 0 0 0 1px rgb(127 127 127 / 18%); }
     .dnt-reader { display:grid; grid-template-columns:240px minmax(0,900px); align-items:start; gap:clamp(28px,4vw,70px); width:100%; max-width:1280px; margin:0 auto; padding:48px clamp(22px,4vw,60px) 120px; }
@@ -41,10 +46,19 @@
     .dnt-reader>h1 { margin:0; font-size:clamp(34px,6vw,64px); line-height:1.03; letter-spacing:-.04em; }
     .dnt-progress-label { margin:18px 0 40px; opacity:.65; }
     .dnt-content { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; width:100%; }
-    .dnt-block { position:relative; width:100%; padding:20px 22px; border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:0 5px 18px rgb(0 0 0 / 3%); }
+    .dnt-block { position:relative; width:100%; padding:18px 20px; border:1px solid transparent; border-radius:10px; background:transparent; }
+    .dnt-block.dnt-heading,.dnt-block.dnt-command-block,.dnt-block.dnt-callout,.dnt-block.dnt-technical-block { border-color:var(--line); background:var(--surface); }
     .dnt-block h1,.dnt-block h2,.dnt-block h3,.dnt-block h4 { line-height:1.2; margin:18px 0 8px; }
     .dnt-block pre { overflow:auto; margin:10px 0 0; padding:18px; border:1px solid color-mix(in srgb,var(--command) 28%,var(--line)); border-radius:12px; background:var(--command-bg); color:var(--command); }
     .dnt-block code { font:14px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace; white-space:pre-wrap; }
+    .dnt-block ol,.dnt-block ul { margin:8px 0; padding-left:28px; }
+    .dnt-block li { margin:9px 0; padding-left:4px; }
+    .dnt-nested-technical { margin:10px 0 14px; color:var(--command); }
+    .dnt-nested-technical>strong { font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
+    .dnt-table-wrap { max-width:100%; overflow:auto; }
+    .dnt-block table { width:100%; border-collapse:collapse; }
+    .dnt-block th,.dnt-block td { padding:10px 12px; border:1px solid var(--line); text-align:left; vertical-align:top; }
+    .dnt-block th { background:color-mix(in srgb,var(--accent) 45%,var(--surface)); }
     .dnt-P0 { border-color:#c7a319; background:color-mix(in srgb,#f5d547 18%,var(--surface)); }
     .dnt-badge { display:inline-block; border-radius:999px; padding:3px 8px; background:#f5d547; color:#28251c; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; }
     .dnt-copy { max-width:100%; }
@@ -88,7 +102,7 @@
 
   function inlineMarkup(block) {
     const text = block.originalText || "";
-    const annotations = (block.annotations || []).filter((item) => item.text);
+    const annotations = (block.annotations || []).filter((item) => item.text && (item.confidence == null || item.confidence >= 0.8));
     const intervals = [];
     for (const annotation of [...annotations].sort((a, b) => b.text.length - a.text.length)) {
       let start = Number.isInteger(annotation.start) ? annotation.start : text.indexOf(annotation.text);
@@ -116,31 +130,62 @@
     return output.replace(/\n/g, "<br>");
   }
 
+  function structuredMarkup(node) {
+    if (!node) return "";
+    if (node.type === "text") return escapeHtml(node.text || "");
+    if (node.type === "link") return `<a href="${escapeHtml(node.href || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(node.text || node.href || "Source link")}</a>`;
+    if (node.type === "image") return `<img src="${escapeHtml(node.src || "")}" alt="${escapeHtml(node.alt || "Documentation image")}" loading="lazy">`;
+    if (node.type === "figure") return `<figure><div class="dnt-image-frame">${(node.children || []).map(structuredMarkup).join("")}</div>${node.caption ? `<figcaption class="dnt-image-caption">${escapeHtml(node.caption)}</figcaption>` : ""}</figure>`;
+    if (node.type === "technical-block") {
+      const label = node.technicalType === "shell-command" ? "Command" : "Technical example";
+      return `<div class="dnt-nested-technical"><strong>${label}</strong><pre><code>${escapeHtml(node.text || "")}</code></pre></div>`;
+    }
+    if (["ordered-list", "unordered-list"].includes(node.type)) {
+      const tag = node.type === "ordered-list" ? "ol" : "ul";
+      const start = tag === "ol" && node.start !== 1 ? ` start="${Number(node.start) || 1}"` : "";
+      return `<${tag}${start}>${(node.children || []).map(structuredMarkup).join("")}</${tag}>`;
+    }
+    if (node.type === "list-item") return `<li>${(node.children || []).map(structuredMarkup).join("")}</li>`;
+    if (node.type === "table") return `<div class="dnt-table-wrap"><table>${(node.children || []).map(structuredMarkup).join("")}</table></div>`;
+    if (node.type === "table-row") return `<tr>${(node.children || []).map(structuredMarkup).join("")}</tr>`;
+    if (["table-header", "table-cell"].includes(node.type)) {
+      const tag = node.type === "table-header" ? "th" : "td";
+      const links = (node.links || []).map((link) => ` <a href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.text)}</a>`).join("");
+      const technical = (node.technical || []).map((item) => `<code>${escapeHtml(item.text)}</code>`).join(" ");
+      return `<${tag}>${escapeHtml(node.text || "")}${links}${technical ? `<div>${technical}</div>` : ""}</${tag}>`;
+    }
+    return (node.children || []).map(structuredMarkup).join("") || escapeHtml(node.text || "");
+  }
+
   function blockMarkup(block) {
     const source = DNT.sourceMapper.sourceLink(block);
     const safeSource = escapeHtml(source);
     const relevantTokens = (block.annotations || []).filter((annotation) => annotation.kind !== "strong");
     const blockLabel = block.semanticProfile?.label || "Technical workflow";
-    const instructionLabel = ["instruction", "technical"].includes(block.type)
-      ? `<div class="dnt-learning-label"><span>◆</span> ${escapeHtml(blockLabel)} · ${relevantTokens.length} ${relevantTokens.length === 1 ? "technical token" : "technical tokens"}</div>`
+    const technicalLabels = {
+      "shell-command": "Run in terminal", configuration: "Configuration value", "file-path": "File to edit",
+      "source-code": "Source code example", "terminal-output": "Expected output", yaml: "YAML manifest",
+      json: "JSON configuration", preformatted: "Preformatted example"
+    };
+    const instructionLabel = block.type === "instruction"
+      ? `<div class="dnt-learning-label"><span>◆</span> ${escapeHtml(blockLabel)}</div>`
       : block.type === "command"
-        ? '<div class="dnt-learning-label"><span>›_</span> Command to run</div>'
+        ? '<div class="dnt-learning-label"><span>›_</span> Run in terminal</div>'
+        : block.type === "technical-block"
+          ? `<div class="dnt-learning-label"><span>◇</span> ${escapeHtml(technicalLabels[block.technicalType] || "Technical example")}</div>`
         : "";
-    const commandChips = ["instruction", "technical"].includes(block.type) && relevantTokens.length
-      ? `<div class="dnt-command-chips">${relevantTokens.slice(0, 10).map((token) => {
-          const explanation = DNT.semanticDetector.describeToken(token);
-          return `<span class="dnt-command-chip dnt-chip-${escapeHtml(token.kind)}" title="${escapeHtml(explanation)}" aria-label="${escapeHtml(explanation)}">${escapeHtml(token.text)}</span>`;
-        }).join("")}</div>`
-      : "";
-    const content = block.type === "image"
+    const commandChips = "";
+    const content = block.ast
+      ? structuredMarkup(block.ast)
+      : block.type === "image"
       ? `<div class="dnt-image-frame"><img src="${escapeHtml(block.image.src)}" alt="${escapeHtml(block.image.alt)}" loading="lazy"></div>${block.image.caption ? `<p class="dnt-image-caption">${escapeHtml(block.image.caption)}</p>` : ""}`
-      : block.type === "command"
+      : ["command", "technical-block"].includes(block.type)
       ? `<pre><code>${escapeHtml(block.originalText)}</code></pre>`
       : block.type === "heading"
         ? `<${block.tag}>${escapeHtml(block.originalText)}</${block.tag}>`
         : `<div class="dnt-copy">${inlineMarkup(block)}</div>`;
 
-    return `<section class="dnt-block dnt-${block.priority} ${block.type === "instruction" ? "dnt-instruction" : ""} ${block.type === "technical" ? "dnt-technical" : ""} ${block.type === "command" ? "dnt-command-block" : ""} ${block.type === "image" ? "dnt-image-block" : ""}" data-source-id="${block.id}">
+    return `<section class="dnt-block dnt-${block.priority} dnt-${escapeHtml(block.type)} ${block.type === "instruction" ? "dnt-instruction" : ""} ${block.type === "command" ? "dnt-command-block" : ""} ${block.type === "image" ? "dnt-image-block" : ""}" data-source-id="${block.id}">
       ${block.priority === "P0" ? '<span class="dnt-badge">Important</span>' : ""}
       ${instructionLabel}
       ${content}
@@ -177,6 +222,10 @@
     return `<details class="dnt-telemetry"><summary>Local performance telemetry</summary><div class="dnt-telemetry-grid">${entries}</div></details>`;
   }
 
+  function settingsPanel(theme, metrics) {
+    return `<details class="dnt-settings"><summary>Settings</summary><div class="dnt-settings-panel">${themeStory(theme)}${telemetryMarkup(metrics)}</div></details>`;
+  }
+
   function outlineMarkup(outline) {
     return `<aside class="dnt-reader-sidebar"><h2>In this document</h2><nav class="dnt-reader-outline">${outline.slice(0, 40).map((item) => `<button data-reader-source-id="${escapeHtml(item.id)}" data-level="${item.tag}">${escapeHtml(item.title)}</button>`).join("") || "No section headings detected."}</nav></aside>`;
   }
@@ -191,6 +240,7 @@
         <div class="dnt-actions">
           <input class="dnt-search" data-action="search" type="search" placeholder="Search this page" value="${escapeHtml(query)}" aria-label="Search extracted documentation">
           ${themePicker(theme)}
+          ${settingsPanel(theme, metrics)}
           <button data-action="font-down" aria-label="Decrease text size">A−</button>
           <span>${fontSize}px</span>
           <button data-action="font-up" aria-label="Increase text size">A+</button>
@@ -203,14 +253,12 @@
           <p class="dnt-kicker">${escapeHtml(new URL(location.href).hostname)} · documentation</p>
           <h1>${escapeHtml(title)}</h1>
           ${chapterLabel ? `<p class="dnt-progress-label">${escapeHtml(chapterLabel)}</p>` : ""}
-          ${themeStory(theme)}
           <div class="dnt-content">${content}</div>
           ${showNavigation ? `<div class="dnt-footer"><button data-action="previous" ${canPrevious ? "" : "disabled"}>← Previous</button><button data-action="next" ${canNext ? "" : "disabled"}>Next chapter →</button></div>` : ""}
-          ${telemetryMarkup(metrics)}
         </article>
       </main>
     </div>`;
   }
 
-  DNT.readerRenderer = { blockMarkup, shell, telemetryMarkup, inlineMarkup, themePicker, themeStory, outlineMarkup };
+  DNT.readerRenderer = { blockMarkup, shell, telemetryMarkup, settingsPanel, inlineMarkup, structuredMarkup, themePicker, themeStory, outlineMarkup };
 })();

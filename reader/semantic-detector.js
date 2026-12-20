@@ -1,19 +1,11 @@
 (() => {
   const DNT = (globalThis.DNT = globalThis.DNT || {});
 
-  const CLI_TOOLS = [
-    "kubectl", "kubeadm", "docker", "dockerd", "docker-compose", "helm", "kind", "minikube",
-    "prometheus", "promtool", "go", "gofmt", "python", "python3", "pip", "pip3", "poetry",
-    "node", "npm", "npx", "pnpm", "yarn", "git", "gh", "curl", "wget", "ssh", "scp",
-    "systemctl", "journalctl", "sudo", "apt", "apt-get", "dnf", "yum", "pacman", "brew",
-    "terraform", "tofu", "ansible", "make", "cmake", "cargo", "rustc", "java", "mvn", "gradle",
-    "pacman", "pacman-key", "pacstrap", "arch-chroot", "localectl", "loadkeys", "setfont", "timedatectl",
-    "lsblk", "fdisk", "mkfs.ext4", "mkfs.fat", "mkswap", "mount", "swapon", "genfstab", "hwclock",
-    "locale-gen", "mkinitcpio", "passwd", "umount", "reboot", "rfkill", "iwctl", "mmcli", "ping", "cat", "ln"
-  ];
+  const CLI_TOOLS = DNT.technicalClassifier.CLI_TOOLS;
   const ENV_NAMES = ["PATH", "HOME", "SHELL", "PWD", "LANG", "KEYMAP", "GOPATH", "GOBIN", "GOROOT", "KUBECONFIG", "NODE_ENV"];
   const STOP_ENV = new Set(["API", "CLI", "HTTP", "HTTPS", "HTML", "CSS", "JSON", "YAML", "URL", "URI", "CPU", "GPU", "UI", "UX", "DOM", "SQL", "TCP", "UDP", "TLS"]);
-  const ACTION_WORDS = /\b(run|execute|install|create|apply|delete|start|stop|restart|open|set|export|invoke|call|pass|use|press|type|configure|build|deploy|import|define|add|remove|copy|cut|paste)\b/i;
+  const ACTION_WORDS = /\b(run|execute|install|apply|start|restart|invoke|type|configure|build|deploy)\b/i;
+  const CONTEXT_REQUIRED_TOOLS = DNT.technicalClassifier.AMBIGUOUS_TOOLS;
 
   function addMatches(text, regex, kind, output) {
     for (const match of text.matchAll(regex)) {
@@ -26,7 +18,7 @@
         if (stop > 0) value = tokens.slice(0, stop).join(" ");
       }
       value = value.replace(/[,.]$/, "");
-      if (value.length > 1) output.push({ text: value, kind, start: match.index + leadingWhitespace, end: match.index + leadingWhitespace + value.length });
+      if (value.length > 1) output.push({ text: value, kind, confidence: kind === "command" ? 0.9 : 0.88, evidence: `pattern-${kind}`, start: match.index + leadingWhitespace, end: match.index + leadingWhitespace + value.length });
     }
   }
 
@@ -41,17 +33,16 @@
     if (/^(?:@?[a-z0-9_.-]+\/[a-z0-9_./-]+|node:[a-z0-9_/-]+)$/i.test(value)) return "package";
     if (/^[\w.-]+\.(?:py|go|js|jsx|ts|tsx|json|ya?ml|toml|ini|conf|service|sh|md|mod|sum|lock|xml|gradle|properties)$/i.test(value)) return "file";
     if (/^[a-z][\w.-]+\([1-9]\)$/i.test(value)) return "reference";
-    if (new RegExp(`^(?:${CLI_TOOLS.join("|")})(?:\\s|$)`, "i").test(value) || /^[#$]\s+/.test(value)) return "command";
+    if (DNT.technicalClassifier.COMMAND_START.test(DNT.technicalClassifier.stripPrompt(value)) || /^[#$]\s+/.test(value)) return "command";
     return tag === "strong" ? "strong" : "code";
   }
 
   function detect(text, explicit = []) {
-    const output = explicit.map((item) => ({ ...item, kind: item.kind || classifyToken(item.text, item.tag) }));
-    const toolPattern = CLI_TOOLS.join("|");
+    const output = explicit.map((item) => ({ ...item, confidence: 1, evidence: item.tag || "explicit-html", kind: item.kind || classifyToken(item.text, item.tag) }));
+    const toolPattern = DNT.technicalClassifier.TOOL_PATTERN;
 
-    // A left boundary prevents short tools such as `gh` from matching the letters in
-    // ordinary words such as "right" and "slightly".
-    addMatches(text, new RegExp(`(?<![A-Za-z0-9_.-])(?:[$#]\\s+)?(?:${toolPattern})(?:\\s+[a-zA-Z0-9_./:@<>{}=-]+){0,7}`, "gi"), "command", output);
+    // Both boundaries are required: `go` is a command, but the prefix in `Golang` is not.
+    addMatches(text, new RegExp(`(?<![A-Za-z0-9_.-])(?:[$#]\\s+)?(?:${toolPattern})(?=$|\\s)(?:\\s+[a-zA-Z0-9_./:@<>{}=-]+){0,7}`, "gi"), "command", output);
     addMatches(text, /(?<![\w-])--?[a-z][\w.-]*(?:=(?:"[^"]*"|'[^']*'|[^\s,;)]+))?/gi, "flag", output);
     addMatches(text, /(?:\$HOME\/|~\/|\.{1,2}\/|\/)[/\w.${}~-]+|%USERPROFILE%\\[\w.\\-]+|[A-Za-z]:\\[\w.\\ -]+/g, "path", output);
     addMatches(text, /\b[A-Za-z0-9_.-]+\.(?:py|go|js|jsx|ts|tsx|json|ya?ml|toml|ini|conf|service|sh|md|mod|sum|lock|xml|gradle|properties)\b/gi, "file", output);
@@ -70,10 +61,26 @@
       }
     }
 
+    const contextual = output.filter((item) => {
+      if (item.kind !== "command" || item.confidence === 1) return true;
+      const tool = item.text.replace(/^[$#]\s*/, "").split(/\s+/)[0].toLowerCase();
+      if (!CONTEXT_REQUIRED_TOOLS.has(tool)) return true;
+      const prefix = text.slice(Math.max(0, (item.start || 0) - 28), item.start || 0);
+      const hasPrompt = /^[$#]\s/.test(item.text);
+      const hasAction = ACTION_WORDS.test(prefix);
+      const hasArguments = item.text.replace(/^[$#]\s*/, "").trim().split(/\s+/).length > 1;
+      if (hasPrompt || (hasAction && hasArguments)) {
+        item.confidence = hasPrompt ? 0.98 : 0.86;
+        item.evidence = hasPrompt ? "shell-prompt" : "action-with-command-arguments";
+        return true;
+      }
+      return false;
+    });
+
     const precedence = { key: 11, flag: 10, environment: 9, path: 9, file: 8, reference: 8, component: 7, package: 7, api: 6, command: 5, code: 3, strong: 1 };
     const unique = [];
     const byLocation = new Map();
-    for (const item of output) {
+    for (const item of contextual) {
       const key = Number.isInteger(item.start) ? `${item.start}:${item.end}` : `text:${item.text}`;
       const existingIndex = byLocation.get(key);
       if (existingIndex == null) {
@@ -83,7 +90,7 @@
         unique[existingIndex] = item;
       }
     }
-    return unique;
+    return unique.filter((item) => item.confidence == null || item.confidence >= 0.6);
   }
 
   function profile(annotations, text) {

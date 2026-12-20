@@ -14,8 +14,11 @@ function load(relativePath) {
 load("reader/priority-engine.js");
 load("reader/journey-builder.js");
 load("performance/cache-manager.js");
+load("reader/technical-classifier.js");
 load("reader/semantic-detector.js");
+load("reader/content-parser.js");
 load("reader/layout-assessor.js");
+load("reader/source-mapper.js");
 load("reader/reader-renderer.js");
 
 const DNT = context.globalThis.DNT;
@@ -66,6 +69,73 @@ assert.match(shortcutMarkup, /aria-label="\^G means Ctrl\+G in this documentatio
 const picoSentence = DNT.semanticDetector.detect("Hard-Wrap Unlike Pico, nano does not automatically wrap the line during typing.");
 assert.equal(picoSentence.some((item) => item.kind === "command" && /Unlike Pico/i.test(item.text)), false, "command detection must not swallow following prose");
 
+for (const sentence of [
+  "Go through the following steps.",
+  "Make your choice before continuing.",
+  "The cat is shown in the example.",
+  "Set theory is outside this guide.",
+  "The node represents a concept.",
+  "Mount Everest is tall.",
+  "Although more memory is needed to boot."
+]) {
+  assert.equal(DNT.semanticDetector.detect(sentence).some((item) => item.kind === "command"), false, `ordinary prose must not become a command: ${sentence}`);
+}
+assert.ok(DNT.semanticDetector.detect("Run go test ./...").some((item) => item.kind === "command"), "an explicit action should retain a Go command");
+assert.ok(DNT.semanticDetector.detect("Execute make build").some((item) => item.kind === "command"), "an explicit action should retain a Make command");
+
+const fakePre = (classes = []) => ({ classList: classes, querySelector: () => null });
+assert.equal(DNT.contentParser.classifyTechnicalBlock("$ pacman -Syu", fakePre()), "shell-command");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("LANG=en_US.UTF-8", fakePre()), "configuration");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("/etc/locale.conf", fakePre()), "file-path");
+assert.equal(DNT.contentParser.classifyTechnicalBlock('{"enabled":true}', fakePre()), "json");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("[network]", fakePre()), "ini");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("[not valid json", fakePre()), "preformatted");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("apiVersion: v1\nkind: Pod", fakePre()), "yaml");
+for (const command of ["# ip link", "# fdisk -l", "# timedatectl", "# locale-gen", "Get-ChildItem C:\\"]) {
+  assert.equal(DNT.contentParser.classifyTechnicalBlock(command, fakePre()), "shell-command", `${command} should be executable shell syntax`);
+}
+assert.equal(DNT.contentParser.classifyTechnicalBlock("NAME STATUS AGE", fakePre()), "terminal-output");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("def main():\n  pass", fakePre(["language-python"])), "source-code");
+assert.equal(DNT.priorityEngine.classify({ ...block("Diagram", "image"), image: { src: "diagram.png" } }).priority, "P2");
+assert.equal(DNT.priorityEngine.classify({ ...block("Install dependencies", "list"), ast: { type: "ordered-list", children: [] } }).priority, "P1");
+const configurationMarkup = DNT.readerRenderer.blockMarkup({
+  ...block("LANG=en_US.UTF-8", "technical-block"),
+  priority: "P2", technicalType: "configuration", annotations: [], semanticProfile: {}, sourceUrl: "https://example.com/docs"
+});
+assert.match(configurationMarkup, /Configuration value/);
+assert.doesNotMatch(configurationMarkup, /Run in terminal/);
+
+for (const word of ["Dockerfile", "Golang", "Catalog", "Mountains", "GitHub"]) {
+  assert.equal(DNT.semanticDetector.detect(word).some((item) => item.kind === "command"), false, `${word} must respect the right command boundary`);
+}
+for (const sentence of [
+  "Use the mouse and go through the menu.",
+  "Please use this form to make your choice.",
+  "Open the window and watch the cat."
+]) {
+  assert.equal(DNT.semanticDetector.detect(sentence).some((item) => item.kind === "command"), false, `weak action context is not command evidence: ${sentence}`);
+}
+
+const nestedListAst = {
+  type: "ordered-list", start: 1, children: [
+    { type: "list-item", children: [
+      { type: "text", text: "Check network interfaces" },
+      { type: "technical-block", technicalType: "shell-command", text: "ip link" }
+    ] },
+    { type: "list-item", children: [{ type: "text", text: "Verify connectivity" }] }
+  ]
+};
+const nestedMarkup = DNT.readerRenderer.structuredMarkup(nestedListAst);
+assert.match(nestedMarkup, /<ol>/);
+assert.match(nestedMarkup, /Check network interfaces/);
+assert.match(nestedMarkup, /<pre><code>ip link<\/code><\/pre>/);
+assert.equal((nestedMarkup.match(/ip link/g) || []).length, 1, "nested commands render once without being dropped");
+const tableMarkup = DNT.readerRenderer.structuredMarkup({
+  type: "table", children: [{ type: "table-row", children: [{ type: "table-cell", text: "Docs", links: [{ text: "Open", href: "https://example.com" }] }] }]
+});
+assert.match(tableMarkup, /<table>/);
+assert.match(tableMarkup, /href="https:\/\/example\.com"/);
+
 const documentationCases = [
   ["Kubernetes", "Run kubectl apply -f ./pod.yaml with --namespace=demo and KUBECONFIG.", ["command", "flag", "path", "environment"]],
   ["Docker", "Use docker run -it --name web nginx and set DOCKER_HOST.", ["command", "flag", "environment"]],
@@ -115,7 +185,8 @@ for (const kind of ["command", "flag", "path", "key", "reference", "environment"
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.version, "1.3.2");
+assert.equal(manifest.version, "1.4.0.2");
+assert.ok(manifest.content_scripts[0].js.includes("reader/technical-classifier.js"));
 assert.ok(manifest.content_scripts[0].js.includes("performance/task-scheduler.js"));
 assert.ok(manifest.content_scripts[0].js.includes("reader/semantic-detector.js"));
 assert.ok(manifest.content_scripts[0].js.includes("reader/layout-assessor.js"));
@@ -135,6 +206,6 @@ for (const screenshot of screenshotPaths) {
   assert.equal(bytes.subarray(0, 4).toString("ascii"), "RIFF", `${screenshot} should be a WebP asset`);
   assert.equal(bytes.subarray(8, 12).toString("ascii"), "WEBP", `${screenshot} should have a WebP signature`);
 }
-assert.match(readme, /v1\.4\.0-experimental\.1/, "README should reserve future experiments for pre-release tags");
+assert.match(readme, /v1\.4\.0-experimental\.[12]/, "README should reserve future experiments for pre-release tags");
 
 console.log("DNT tests passed: README gallery assets and experimental policy, Nano gh-boundary, shortcut tooltips, token alignment, ArchWiki, adaptive decisions, 8 documentation families, priority, modes, search, hashing, and manifest.");

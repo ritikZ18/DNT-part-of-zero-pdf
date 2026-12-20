@@ -112,6 +112,21 @@
         requestAnimationFrame(() => host?.shadowRoot.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "start" }));
       });
     });
+    root.querySelectorAll(".dnt-source").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        const sourceId = link.closest("[data-source-id]")?.dataset.sourceId;
+        const block = blocks.find((item) => item.id === sourceId);
+        close();
+        requestAnimationFrame(() => {
+          const target = block?.sourceAnchor ? document.getElementById(block.sourceAnchor) : null;
+          if (!target) return;
+          if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.focus({ preventScroll: true });
+        });
+      });
+    });
   }
 
   function navigate(change) {

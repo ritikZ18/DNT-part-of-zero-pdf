@@ -91,7 +91,7 @@ npm test
 
 - **Stable baseline:** [v1.3.2](https://github.com/ritikZ18/DNT-part-of-zero-pdf/releases/tag/v1.3.2)
 - Stable tags use semantic versions such as `v1.3.2`.
-- New feature work is published first as an **experimental pre-release**, using tags such as `v1.4.0-experimental.1`.
+- New feature work is published first as an **experimental pre-release**, currently `v1.4.0-experimental.2`.
 - Experimental work does not replace the stable release until it passes regression testing and is explicitly promoted.
 
 ## Privacy
