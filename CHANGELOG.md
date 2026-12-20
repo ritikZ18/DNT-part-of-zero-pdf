@@ -1,0 +1,55 @@
+# Changelog
+
+## 1.3.1
+
+- Fixed repeated single-character highlighting on documentation such as ArchWiki.
+- Inline semantic annotations now retain exact source character ranges.
+- Added a regression test proving a source-marked `e` key does not highlight every letter `e` in its paragraph.
+
+## 1.3.0
+
+- Added an adaptive documentation quality assessor.
+- Modern documentation layouts now open a non-destructive DNT companion sidebar.
+- Legacy and intranet-style pages continue to receive the complete enhanced reader.
+- Added a manual Open enhanced reader override from companion mode.
+- Added original-page outline navigation and technical-token summaries to companion mode.
+- Replaced the wide storyboard content grid with a documentation sidebar and bounded reading column.
+- Added automated modern-versus-legacy layout decision tests.
+- Validated adaptive behavior against the live Arch Linux Installation Guide structure.
+- Added ArchWiki note, tip, and warning callout preservation.
+- Added root-shell commands, Arch installation tools, man-page references, key names, and environment assignments.
+- Added ordered command-sequence navigation to companion mode for dense procedural guides.
+
+## 1.2.0
+
+- Replaced Nano-specific matching with a general technical semantic detector.
+- Added coverage for major cloud-native, Linux, programming-language, framework, package-manager, IaC, and build-tool conventions.
+- Added distinct token categories for commands, flags, paths, files, environment variables, APIs, components, packages, code identifiers, and keys.
+- Added Technical Workflow and Code Concept learning cards.
+- Added representative automated tests across Kubernetes, Docker, Go, Python, React, Node.js, Prometheus, and Linux documentation.
+
+## 1.1.0
+
+- Preserved documentation figures, standalone images, alt text, and captions.
+- Expanded the reader into a full-viewport responsive storyboard.
+- Detected inline shortcuts and rendered them as high-weight command tokens.
+- Turned command-heavy prose into contextual Shortcut Workflow cards.
+- Added contextual Command to Run treatment for standalone code blocks.
+- Replaced the native theme dropdown with visual palette controls.
+- Added a theme story strip with distinct semantic colors per reading environment.
+- Added new DNT/ZeroPDF marks and hover links to the ZeroPDF website.
+
+## 1.0.0
+
+- Added source-preserving content extraction and validation.
+- Added deterministic P0–P5 priority classification.
+- Added Journey, Essentials, Commands, and Reference views.
+- Added search, chapter controls, four themes, and font sizing.
+- Added Chrome/Edge detection and a transformation integration boundary.
+- Added single-flight scheduling, cancellation, bounded caching, and telemetry.
+- Added security, architecture, performance, roadmap, and baseline documentation.
+- Added dependency-free automated tests and extension keyboard shortcut.
+
+## 0.1.0
+
+- Initial standalone reader prototype.
