@@ -3,9 +3,15 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const fixture = `file://${path.join(__dirname, "fixtures/source-integrity.html")}`;
-const browser = process.env.CHROMIUM_BIN || "chromium";
-const result = spawnSync(browser, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", fixture], { encoding: "utf8", timeout: 20000 });
-if (result.error?.code === "ENOENT" || result.status === 127) {
+const candidates = process.env.CHROMIUM_BIN
+  ? [process.env.CHROMIUM_BIN]
+  : ["chromium", "google-chrome", "chromium-browser", "microsoft-edge"];
+let result;
+for (const browser of candidates) {
+  const attempt = spawnSync(browser, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", fixture], { encoding: "utf8", timeout: 20000 });
+  if (attempt.error?.code !== "ENOENT" && attempt.status !== 127) { result = attempt; break; }
+}
+if (!result) {
   console.log("DNT browser fixture skipped: Chromium is not installed.");
   process.exit(0);
 }
