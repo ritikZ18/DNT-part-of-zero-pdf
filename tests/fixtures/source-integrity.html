@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>DNT source integrity fixture</title></head>
+<body>
+  <main id="guide">
+    <h1 id="installation">Installation guide</h1>
+    <blockquote id="warning"><strong>Warning:</strong> back up your configuration.</blockquote>
+    <ol id="network-steps" start="3">
+      <li>Check network interfaces<pre># ip link</pre></li>
+      <li>Verify connectivity<ul><li><pre>$ ping archlinux.org</pre></li></ul></li>
+    </ol>
+    <table id="requirements"><tr><th>Requirement</th><th>Reference</th></tr><tr><td><code>KUBECONFIG</code></td><td><a href="https://kubernetes.io/docs/">Kubernetes docs</a></td></tr></table>
+    <figure id="diagram"><img alt="Cluster architecture" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><figcaption>Control-plane diagram</figcaption></figure>
+  </main>
+  <script src="../../reader/technical-classifier.js"></script>
+  <script src="../../reader/semantic-detector.js"></script>
+  <script src="../../reader/content-parser.js"></script>
+  <script>
+    addEventListener("load", () => {
+      const blocks = DNT.contentParser.parse();
+      const result = {
+        count: blocks.length,
+        ordered: blocks.find((item) => item.sourceAnchor === "network-steps")?.ast,
+        table: blocks.find((item) => item.sourceAnchor === "requirements")?.ast,
+        figure: blocks.find((item) => item.sourceAnchor === "diagram")?.ast,
+        duplicateIpLink: blocks.filter((item) => item.originalText.includes("ip link")).length
+      };
+      document.body.dataset.dntReady = "true";
+      document.body.append(Object.assign(document.createElement("pre"), { id: "dnt-result", textContent: JSON.stringify(result) }));
+    });
+  </script>
+</body>
+</html>

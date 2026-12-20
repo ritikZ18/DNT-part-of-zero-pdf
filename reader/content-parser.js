@@ -15,6 +15,68 @@
     return candidates.sort((a, b) => b.innerText.length - a.innerText.length)[0] || document.body;
   }
 
+  function sourceIdentity(element, fallback) {
+    const anchor = element.id || element.closest?.("[id]")?.id || "";
+    return { sourceAnchor: anchor, sourcePath: anchor ? `#${anchor}` : fallback };
+  }
+
+  function directText(element) {
+    return [...element.childNodes]
+      .filter((node) => node.nodeType === 3)
+      .map((node) => node.textContent)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function structuredNode(element, path = "0") {
+    const tag = element.tagName.toLowerCase();
+    const source = sourceIdentity(element, path);
+    const base = { tag, ...source };
+    if (tag === "img") {
+      return { ...base, type: "image", text: element.alt?.trim() || "Documentation image", src: element.currentSrc || element.src, alt: element.alt?.trim() || "Documentation image" };
+    }
+    if (tag === "pre") {
+      const text = element.innerText || element.textContent || "";
+      return { ...base, type: "technical-block", text, technicalType: classifyTechnicalBlock(text, element) };
+    }
+    if (tag === "a") {
+      return { ...base, type: "link", text: element.innerText?.trim() || element.textContent?.trim() || element.href, href: element.href };
+    }
+    if (tag === "figure") {
+      const image = element.querySelector("img");
+      const caption = element.querySelector("figcaption")?.innerText?.trim() || "";
+      return { ...base, type: "figure", caption, children: image ? [structuredNode(image, `${path}.0`)] : [] };
+    }
+    if (["ul", "ol"].includes(tag)) {
+      const children = [...element.children].filter((child) => child.tagName === "LI").map((child, index) => structuredNode(child, `${path}.${index}`));
+      return { ...base, type: tag === "ol" ? "ordered-list" : "unordered-list", start: Number(element.getAttribute("start")) || 1, children };
+    }
+    if (tag === "li") {
+      const children = [];
+      const text = directText(element);
+      if (text) children.push({ ...sourceIdentity(element, `${path}.text`), tag: "span", type: "text", text });
+      [...element.children].forEach((child, index) => children.push(structuredNode(child, `${path}.${index}`)));
+      return { ...base, type: "list-item", children };
+    }
+    if (tag === "table") {
+      const rows = [...element.rows].map((row, rowIndex) => ({
+        ...sourceIdentity(row, `${path}.${rowIndex}`), type: "table-row",
+        children: [...row.cells].map((cell, cellIndex) => ({
+          ...sourceIdentity(cell, `${path}.${rowIndex}.${cellIndex}`), type: cell.tagName === "TH" ? "table-header" : "table-cell",
+          text: cell.innerText?.trim() || "",
+          links: [...cell.querySelectorAll("a")].map((link) => ({ text: link.innerText.trim(), href: link.href })),
+          technical: [...cell.querySelectorAll("code, pre")].map((code) => ({ text: code.innerText, technicalType: code.tagName === "PRE" ? classifyTechnicalBlock(code.innerText, code) : "inline-code" }))
+        }))
+      }));
+      return { ...base, type: "table", children: rows };
+    }
+    const children = [...element.children]
+      .filter((child) => ["A", "PRE", "UL", "OL", "TABLE", "FIGURE", "IMG"].includes(child.tagName))
+      .map((child, index) => structuredNode(child, `${path}.${index}`));
+    return { ...base, type: "group", text: element.innerText?.trim() || "", children };
+  }
+
   function parse() {
     const root = sourceRoot();
     let currentHeading = document.title;
@@ -25,8 +87,8 @@
         const isNestedImage = element.tagName === "IMG" && element.closest("figure");
         const nestedInCallout = element.closest(".archwiki-template-box") && !element.classList.contains("archwiki-template-box");
         const text = element.innerText?.trim() || element.alt?.trim() || "";
-        const nestedInSelectedStructure = element.parentElement?.closest("ul, ol, dl, table, figure, .archwiki-template-box");
-        return visible(element) && !isNestedImage && !nestedInCallout && !nestedInSelectedStructure && !element.closest(IGNORE_SELECTOR) && (text.length > 0 || ["IMG", "FIGURE"].includes(element.tagName));
+        const selectedAncestor = element.parentElement?.closest(BLOCK_SELECTOR);
+        return visible(element) && !isNestedImage && !nestedInCallout && !selectedAncestor && !element.closest(IGNORE_SELECTOR) && (text.length > 0 || ["IMG", "FIGURE"].includes(element.tagName));
       })
       .map((element, index) => {
         const tag = element.tagName.toLowerCase();
@@ -81,6 +143,9 @@
                       : "text";
 
         const anchor = element.id || element.closest("[id]")?.id || "";
+        const ast = ["ul", "ol", "dl", "table", "figure"].includes(tag) || element.classList.contains("archwiki-template-box")
+          ? structuredNode(element, `root.${index}`)
+          : null;
         return {
           id: `dnt-section-${String(index + 1).padStart(3, "0")}`,
           type,
@@ -95,6 +160,7 @@
           annotations,
           semanticProfile,
           technicalType,
+          ast,
           commands: annotations.filter((annotation) => ["command", "flag", "key"].includes(annotation.kind)).map((annotation) => annotation.text),
           image: image ? {
             src: image.currentSrc || image.src,
@@ -108,18 +174,8 @@
   }
 
   function classifyTechnicalBlock(text, element) {
-    const value = text.trim();
-    const language = [...element.classList, ...(element.querySelector("code")?.classList || [])].join(" ").toLowerCase();
-    if (/language-(?:json)|\bjson\b/.test(language) || /^[\[{]/.test(value)) return "json";
-    if (/language-(?:ya?ml)|\bya?ml\b/.test(language) || /^(?:apiVersion|kind|metadata):/m.test(value)) return "yaml";
-    if (/language-(?:py|python|js|jsx|ts|tsx|go|java|rust|c|cpp)\b/.test(language) || /^(?:def |function |class |const |let |func |package )/m.test(value)) return "source-code";
-    if (/^(?:\/?[\w.-]+\/)*[\w.-]+(?:\.conf|\.cfg|\.ini|\.service)?$/.test(value) && value.startsWith("/")) return "file-path";
-    if (/^(?:[A-Z][A-Z0-9_]*=[^\n]+\n?)+$/.test(value)) return "configuration";
-    if (/^(?:[$#]\s*)?(?:sudo\s+)?(?:kubectl|docker|helm|git|gh|go|python3?|pip3?|npm|systemctl|journalctl|apt|dnf|yum|pacman|pacstrap|arch-chroot|mount|ping|cat|make)\b/m.test(value)) return "shell-command";
-    if (/^(?:NAME|STATUS|ERROR|warning:|usage:)/im.test(value)) return "terminal-output";
-    if (/^[a-z][\w-]*:\s+\S+/im.test(value)) return "configuration";
-    return "preformatted";
+    return DNT.technicalClassifier.classifyBlock(text, element);
   }
 
-  DNT.contentParser = { parse, classifyTechnicalBlock };
+  DNT.contentParser = { parse, classifyTechnicalBlock, structuredNode };
 })();

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0-experimental.2
+
+- Added a lightweight structured document tree that preserves nested commands, ordered lists, tables, links, images, captions, warnings, whitespace, and source anchors without duplicate top-level rendering.
+- Unified command and technical-block detection in a shared classifier with JSON validation and INI, YAML, shell, output, configuration, path, and source-code distinctions.
+- Added right-side command boundaries, stronger evidence for ambiguous tool names, and renderer confidence thresholds.
+- Separated structural type from priority and retained procedural context in Essentials and Commands modes.
+- Moved theme descriptions and local telemetry into Settings and added exact source focus behavior.
+- Added session-first byte-bounded caching, rendered-DOM fixtures, and GitHub Actions checks.
+- Stable v1.3.2 remains unchanged.
+
 ## 1.4.0-experimental.1
 
 - Added confidence and evidence metadata for explicit technical semantics.

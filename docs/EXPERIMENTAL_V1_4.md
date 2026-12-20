@@ -41,3 +41,25 @@ This branch is an experimental continuation of stable v1.3.2. It is intentionall
 7. Intent-based Learn, Task, Command, and Troubleshoot journeys.
 
 Promotion to a stable v1.4 release requires browser acceptance testing and completion of the source-integrity and lifecycle phases.
+
+## Implemented in experimental.2
+
+- Replaced blanket nested-element suppression with a lightweight structured document tree.
+- Preserved ordered-list numbering, nested lists, shell blocks, tables, hyperlinks, figures, images, captions, callouts, whitespace, and source anchors.
+- Added one shared technical classifier for semantic detection and block classification.
+- Added right-side command boundaries and stronger contextual evidence for ambiguous command names.
+- Added Linux, Bash, and PowerShell commands plus validated JSON, INI, YAML, configuration, output, source-code, and neutral preformatted classification.
+- Applied confidence thresholds before inline highlighting.
+- Separated content type from importance; lists, tables, and diagrams no longer become P4 solely because of their element type.
+- Preserved nearest headings and prerequisite structures in Essentials and Commands modes.
+- Moved theme storytelling and local telemetry into Settings.
+- Added exact source focus and scroll restoration.
+- Added session-first, byte-bounded persistent caching.
+- Added unit regressions, a rendered-DOM Chromium fixture, and GitHub Actions checks.
+
+## Known limitations
+
+- The Chromium fixture skips with an explicit message when no functional Chromium binary is installed; CI and release acceptance must run it with Chrome/Chromium available.
+- Microsoft Edge acceptance remains a manual release-gate check because Edge is not installed in the build environment.
+- Arbitrarily scripted documentation widgets and closed shadow roots are intentionally not traversed.
+- This remains an experimental build and does not replace stable v1.3.2.

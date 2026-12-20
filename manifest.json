@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DNT - part of zero-pdf",
-  "version": "1.4.0.1",
+  "version": "1.4.0.2",
   "description": "A local-first documentation reader that preserves source content while improving its hierarchy and presentation.",
   "permissions": ["storage", "activeTab"],
   "background": {
@@ -19,6 +19,7 @@
         "performance/task-scheduler.js",
         "performance/cache-manager.js",
         "performance/resource-monitor.js",
+        "reader/technical-classifier.js",
         "reader/semantic-detector.js",
         "reader/layout-assessor.js",
         "reader/content-parser.js",
