@@ -22,7 +22,7 @@
       let value = original.trim();
       if (kind === "command") {
         const tokens = value.split(/\s+/);
-        const stop = tokens.findIndex((token, index) => index > 1 && /^(?:and|then|with|from|inside|before|after|while|where|which|that|the|a|an|press|check|set|run|use)$/i.test(token));
+        const stop = tokens.findIndex((token, index) => index > 0 && /^(?:and|then|with|from|inside|before|after|while|where|which|that|the|a|an|unlike|does|is|are|can|will|would|should|press|check|set|run|use)$/i.test(token));
         if (stop > 0) value = tokens.slice(0, stop).join(" ");
       }
       value = value.replace(/[,.]$/, "");
@@ -49,7 +49,9 @@
     const output = explicit.map((item) => ({ ...item, kind: item.kind || classifyToken(item.text, item.tag) }));
     const toolPattern = CLI_TOOLS.join("|");
 
-    addMatches(text, new RegExp(`(?:[$#]\\s+)?(?:${toolPattern})(?:\\s+[a-zA-Z0-9_./:@<>{}=-]+){0,7}`, "gi"), "command", output);
+    // A left boundary prevents short tools such as `gh` from matching the letters in
+    // ordinary words such as "right" and "slightly".
+    addMatches(text, new RegExp(`(?<![A-Za-z0-9_.-])(?:[$#]\\s+)?(?:${toolPattern})(?:\\s+[a-zA-Z0-9_./:@<>{}=-]+){0,7}`, "gi"), "command", output);
     addMatches(text, /(?<![\w-])--?[a-z][\w.-]*(?:=(?:"[^"]*"|'[^']*'|[^\s,;)]+))?/gi, "flag", output);
     addMatches(text, /(?:\$HOME\/|~\/|\.{1,2}\/|\/)[/\w.${}~-]+|%USERPROFILE%\\[\w.\\-]+|[A-Za-z]:\\[\w.\\ -]+/g, "path", output);
     addMatches(text, /\b[A-Za-z0-9_.-]+\.(?:py|go|js|jsx|ts|tsx|json|ya?ml|toml|ini|conf|service|sh|md|mod|sum|lock|xml|gradle|properties)\b/gi, "file", output);
@@ -101,5 +103,24 @@
     };
   }
 
-  DNT.semanticDetector = { detect, profile, classifyToken, CLI_TOOLS };
+  function describeToken(token) {
+    const value = typeof token === "string" ? token : token?.text || "";
+    const kind = typeof token === "string" ? classifyToken(value) : token?.kind || classifyToken(value);
+    if (/^\^[A-Za-z]$/.test(value)) return `${value} means Ctrl+${value.slice(1).toUpperCase()} in this documentation`;
+    if (value === "^^") return "^^ means Ctrl+^ in this documentation";
+    if (/^M-[A-Za-z]$/i.test(value)) return `${value} means Alt+${value.slice(2).toUpperCase()} (the Meta key shortcut)`;
+    if (/^Alt[-+][A-Za-z]$/i.test(value)) return `${value} is an Alt keyboard shortcut`;
+    if (/^Ctrl(?:ol)?[-+][A-Za-z]$/i.test(value)) return `${value} is a Control keyboard shortcut`;
+    if (kind === "key") return `${value} is a keyboard key or shortcut`;
+    if (kind === "command" && value.toLowerCase() === "gh") return "gh is the GitHub command-line interface";
+    const descriptions = {
+      command: "Command-line command", flag: "Command-line option", path: "Filesystem path",
+      file: "File name", environment: "Environment variable", reference: "Manual-page reference",
+      api: "API or callable symbol", component: "UI component", package: "Software package",
+      code: "Code identifier", strong: "Important source text"
+    };
+    return `${value} — ${descriptions[kind] || "Technical term"}`;
+  }
+
+  DNT.semanticDetector = { detect, profile, classifyToken, describeToken, CLI_TOOLS };
 })();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2
+
+- Fixed `gh` being detected inside ordinary words such as `right` and `slightly`.
+- Added contextual hover and accessible descriptions for keyboard shortcuts, including `^G` → `Ctrl+G` and `M-V` → `Alt+V`.
+- Prevented command detection from swallowing adjacent prose such as `ping Unlike Pico`.
+- Improved inline-token and chip wrapping to preserve baseline alignment in long documentation paragraphs.
+- Added regression tests for command boundaries, shortcut explanations, contextual markup, and prose alignment cases.
+
 ## 1.3.1
 
 - Fixed repeated single-character highlighting on documentation such as ArchWiki.

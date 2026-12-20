@@ -48,6 +48,24 @@ const repeatedLetter = DNT.readerRenderer.inlineMarkup({
 });
 assert.equal((repeatedLetter.match(/dnt-inline-key/g) || []).length, 1, "single-letter keys must only highlight their source occurrence");
 
+const nanoProse = "The section on the right displays Modified, and it is slightly clearer.";
+const nanoProseTokens = DNT.semanticDetector.detect(nanoProse);
+assert.equal(nanoProseTokens.some((item) => item.text.toLowerCase() === "gh"), false, "gh must not match inside right or slightly");
+const githubCliTokens = DNT.semanticDetector.detect("Run gh repo view to inspect the repository.");
+assert.ok(githubCliTokens.some((item) => item.kind === "command" && item.text.startsWith("gh")), "standalone gh should remain a command");
+
+assert.equal(DNT.semanticDetector.describeToken({ text: "^G", kind: "key" }), "^G means Ctrl+G in this documentation");
+assert.equal(DNT.semanticDetector.describeToken({ text: "M-V", kind: "key" }), "M-V means Alt+V (the Meta key shortcut)");
+const shortcutMarkup = DNT.readerRenderer.inlineMarkup({
+  originalText: "Press ^G for help.",
+  annotations: [{ text: "^G", kind: "key", start: 6, end: 8 }]
+});
+assert.match(shortcutMarkup, /title="\^G means Ctrl\+G in this documentation"/);
+assert.match(shortcutMarkup, /aria-label="\^G means Ctrl\+G in this documentation"/);
+
+const picoSentence = DNT.semanticDetector.detect("Hard-Wrap Unlike Pico, nano does not automatically wrap the line during typing.");
+assert.equal(picoSentence.some((item) => item.kind === "command" && /Unlike Pico/i.test(item.text)), false, "command detection must not swallow following prose");
+
 const documentationCases = [
   ["Kubernetes", "Run kubectl apply -f ./pod.yaml with --namespace=demo and KUBECONFIG.", ["command", "flag", "path", "environment"]],
   ["Docker", "Use docker run -it --name web nginx and set DOCKER_HOST.", ["command", "flag", "environment"]],
@@ -97,9 +115,9 @@ for (const kind of ["command", "flag", "path", "key", "reference", "environment"
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.version, "1.3.1");
+assert.equal(manifest.version, "1.3.2");
 assert.ok(manifest.content_scripts[0].js.includes("performance/task-scheduler.js"));
 assert.ok(manifest.content_scripts[0].js.includes("reader/semantic-detector.js"));
 assert.ok(manifest.content_scripts[0].js.includes("reader/layout-assessor.js"));
 
-console.log("DNT tests passed: live-profile ArchWiki regression, adaptive modern/legacy decisions, semantic detection across 8 documentation families, priority, modes, search, hashing, and manifest.");
+console.log("DNT tests passed: Nano gh-boundary, shortcut tooltips, token alignment regression, live-profile ArchWiki, adaptive decisions, 8 documentation families, priority, modes, search, hashing, and manifest.");

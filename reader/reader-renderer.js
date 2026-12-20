@@ -48,7 +48,7 @@
     .dnt-P0 { border-color:#c7a319; background:color-mix(in srgb,#f5d547 18%,var(--surface)); }
     .dnt-badge { display:inline-block; border-radius:999px; padding:3px 8px; background:#f5d547; color:#28251c; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; }
     .dnt-copy { max-width:100%; }
-    .dnt-inline-command { display:inline-block; margin:0 2px; padding:1px 6px; border:1px solid color-mix(in srgb,var(--command) 22%,transparent); border-radius:5px; background:var(--command-bg); color:var(--command); font:700 .9em/1.45 ui-monospace,SFMono-Regular,Consolas,monospace; }
+    .dnt-inline-command { display:inline; margin:0 2px; padding:1px 6px; border:1px solid color-mix(in srgb,var(--command) 22%,transparent); border-radius:5px; background:var(--command-bg); color:var(--command); font:700 .9em/1.45 ui-monospace,SFMono-Regular,Consolas,monospace; vertical-align:baseline; overflow-wrap:anywhere; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
     .dnt-inline-strong { padding:0 2px; background:linear-gradient(transparent 58%,var(--accent) 58%); color:var(--text); font-weight:800; }
     .dnt-inline-flag { background:color-mix(in srgb,var(--accent) 68%,var(--surface)); color:var(--text); }
     .dnt-inline-path,.dnt-inline-file,.dnt-inline-reference { border-style:dashed; background:color-mix(in srgb,var(--concept-bg) 62%,var(--surface)); color:var(--concept); }
@@ -58,7 +58,7 @@
     .dnt-technical { border-left:5px solid var(--concept); background:linear-gradient(110deg,var(--surface),color-mix(in srgb,var(--concept-bg) 52%,var(--surface))); }
     .dnt-learning-label { display:flex; align-items:center; gap:8px; margin-bottom:11px; color:var(--command); font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
     .dnt-command-chips { display:flex; flex-wrap:wrap; gap:7px; margin:13px 0 3px; }
-    .dnt-command-chip { padding:5px 9px; border-radius:999px; background:var(--command); color:var(--surface); font:700 12px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace; }
+    .dnt-command-chip { max-width:100%; padding:5px 9px; border-radius:999px; background:var(--command); color:var(--surface); font:700 12px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
     .dnt-chip-api,.dnt-chip-component,.dnt-chip-package,.dnt-chip-code { background:var(--concept); }
     .dnt-chip-path,.dnt-chip-file,.dnt-chip-environment,.dnt-chip-reference { background:color-mix(in srgb,var(--concept) 82%,var(--text)); }
     .dnt-chip-flag { background:var(--accent-strong); color:var(--text); }
@@ -98,7 +98,7 @@
         end = start + annotation.text.length;
       }
       if (start >= 0 && !intervals.some((item) => start < item.end && end > item.start)) {
-        intervals.push({ start, end, kind: annotation.kind });
+        intervals.push({ start, end, kind: annotation.kind, text: annotation.text });
       }
     }
     intervals.sort((a, b) => a.start - b.start);
@@ -107,7 +107,9 @@
     for (const interval of intervals) {
       output += escapeHtml(text.slice(cursor, interval.start));
       const className = interval.kind === "strong" ? "dnt-inline-strong" : `dnt-inline-command dnt-inline-${interval.kind}`;
-      output += `<span class="${className}">${escapeHtml(text.slice(interval.start, interval.end))}</span>`;
+      const visibleText = text.slice(interval.start, interval.end);
+      const explanation = DNT.semanticDetector.describeToken({ text: visibleText, kind: interval.kind });
+      output += `<span class="${className}" title="${escapeHtml(explanation)}" aria-label="${escapeHtml(explanation)}">${escapeHtml(visibleText)}</span>`;
       cursor = interval.end;
     }
     output += escapeHtml(text.slice(cursor));
@@ -125,7 +127,10 @@
         ? '<div class="dnt-learning-label"><span>›_</span> Command to run</div>'
         : "";
     const commandChips = ["instruction", "technical"].includes(block.type) && relevantTokens.length
-      ? `<div class="dnt-command-chips">${relevantTokens.slice(0, 10).map((token) => `<span class="dnt-command-chip dnt-chip-${escapeHtml(token.kind)}" title="${escapeHtml(token.kind)}">${escapeHtml(token.text)}</span>`).join("")}</div>`
+      ? `<div class="dnt-command-chips">${relevantTokens.slice(0, 10).map((token) => {
+          const explanation = DNT.semanticDetector.describeToken(token);
+          return `<span class="dnt-command-chip dnt-chip-${escapeHtml(token.kind)}" title="${escapeHtml(explanation)}" aria-label="${escapeHtml(explanation)}">${escapeHtml(token.text)}</span>`;
+        }).join("")}</div>`
       : "";
     const content = block.type === "image"
       ? `<div class="dnt-image-frame"><img src="${escapeHtml(block.image.src)}" alt="${escapeHtml(block.image.alt)}" loading="lazy"></div>${block.image.caption ? `<p class="dnt-image-caption">${escapeHtml(block.image.caption)}</p>` : ""}`
