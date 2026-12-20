@@ -120,4 +120,21 @@ assert.ok(manifest.content_scripts[0].js.includes("performance/task-scheduler.js
 assert.ok(manifest.content_scripts[0].js.includes("reader/semantic-detector.js"));
 assert.ok(manifest.content_scripts[0].js.includes("reader/layout-assessor.js"));
 
-console.log("DNT tests passed: Nano gh-boundary, shortcut tooltips, token alignment regression, live-profile ArchWiki, adaptive decisions, 8 documentation families, priority, modes, search, hashing, and manifest.");
+const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+const screenshotPaths = [
+  "docs/screenshots/archwiki-companion.webp",
+  "docs/screenshots/archwiki-reader-overview.webp",
+  "docs/screenshots/archwiki-command-mode.webp",
+  "docs/screenshots/nano-original.webp",
+  "docs/screenshots/nano-essentials-sepia.webp",
+  "docs/screenshots/nano-shortcuts-sepia.webp"
+];
+for (const screenshot of screenshotPaths) {
+  assert.ok(readme.includes(screenshot), `README should present ${screenshot}`);
+  const bytes = fs.readFileSync(path.join(root, screenshot));
+  assert.equal(bytes.subarray(0, 4).toString("ascii"), "RIFF", `${screenshot} should be a WebP asset`);
+  assert.equal(bytes.subarray(8, 12).toString("ascii"), "WEBP", `${screenshot} should have a WebP signature`);
+}
+assert.match(readme, /v1\.4\.0-experimental\.1/, "README should reserve future experiments for pre-release tags");
+
+console.log("DNT tests passed: README gallery assets and experimental policy, Nano gh-boundary, shortcut tooltips, token alignment, ArchWiki, adaptive decisions, 8 documentation families, priority, modes, search, hashing, and manifest.");
