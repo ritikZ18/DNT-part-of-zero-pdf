@@ -6,12 +6,13 @@
   const REFERENCE = /\b(see also|related|further reading|reference|resources)\b/i;
 
   function classify(block) {
-    const text = `${block.sourceHeading} ${block.originalText}`;
+    const text = block.originalText;
     if (CRITICAL.test(text)) return { ...block, priority: "P0", score: 100 };
     if (["command", "instruction"].includes(block.type) || ESSENTIAL.test(text)) return { ...block, priority: "P1", score: 80 };
     if (block.type === "technical") return { ...block, priority: "P2", score: 65 };
     if (REFERENCE.test(text)) return { ...block, priority: "P5", score: 20 };
     if (ADVANCED.test(text)) return { ...block, priority: "P3", score: 40 };
+    if (block.type === "image" || block.type === "table" || block.type === "list") return { ...block, priority: "P4", score: 30 };
     if (block.type === "heading" || block.type === "callout") return { ...block, priority: "P1", score: 70 };
     return { ...block, priority: "P2", score: 60 };
   }

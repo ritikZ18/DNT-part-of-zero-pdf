@@ -14,6 +14,7 @@
   const ENV_NAMES = ["PATH", "HOME", "SHELL", "PWD", "LANG", "KEYMAP", "GOPATH", "GOBIN", "GOROOT", "KUBECONFIG", "NODE_ENV"];
   const STOP_ENV = new Set(["API", "CLI", "HTTP", "HTTPS", "HTML", "CSS", "JSON", "YAML", "URL", "URI", "CPU", "GPU", "UI", "UX", "DOM", "SQL", "TCP", "UDP", "TLS"]);
   const ACTION_WORDS = /\b(run|execute|install|create|apply|delete|start|stop|restart|open|set|export|invoke|call|pass|use|press|type|configure|build|deploy|import|define|add|remove|copy|cut|paste)\b/i;
+  const CONTEXT_REQUIRED_TOOLS = new Set(["go", "make", "cat", "set", "node", "gh", "mount", "ping"]);
 
   function addMatches(text, regex, kind, output) {
     for (const match of text.matchAll(regex)) {
@@ -46,7 +47,7 @@
   }
 
   function detect(text, explicit = []) {
-    const output = explicit.map((item) => ({ ...item, kind: item.kind || classifyToken(item.text, item.tag) }));
+    const output = explicit.map((item) => ({ ...item, confidence: 1, evidence: item.tag || "explicit-html", kind: item.kind || classifyToken(item.text, item.tag) }));
     const toolPattern = CLI_TOOLS.join("|");
 
     // A left boundary prevents short tools such as `gh` from matching the letters in
@@ -70,10 +71,25 @@
       }
     }
 
+    const contextual = output.filter((item) => {
+      if (item.kind !== "command" || item.confidence === 1) return true;
+      const tool = item.text.replace(/^[$#]\s*/, "").split(/\s+/)[0].toLowerCase();
+      if (!CONTEXT_REQUIRED_TOOLS.has(tool)) return true;
+      const prefix = text.slice(Math.max(0, (item.start || 0) - 28), item.start || 0);
+      const hasPrompt = /^[$#]\s/.test(item.text);
+      const hasAction = ACTION_WORDS.test(prefix);
+      if (hasPrompt || hasAction) {
+        item.confidence = hasPrompt ? 0.95 : 0.82;
+        item.evidence = hasPrompt ? "shell-prompt" : "prose-action";
+        return true;
+      }
+      return false;
+    });
+
     const precedence = { key: 11, flag: 10, environment: 9, path: 9, file: 8, reference: 8, component: 7, package: 7, api: 6, command: 5, code: 3, strong: 1 };
     const unique = [];
     const byLocation = new Map();
-    for (const item of output) {
+    for (const item of contextual) {
       const key = Number.isInteger(item.start) ? `${item.start}:${item.end}` : `text:${item.text}`;
       const existingIndex = byLocation.get(key);
       if (existingIndex == null) {

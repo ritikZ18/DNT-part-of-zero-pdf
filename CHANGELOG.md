@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0-experimental.1
+
+- Added confidence and evidence metadata for explicit technical semantics.
+- Added negative contextual checks for ambiguous English/tool words including `go`, `make`, `cat`, `set`, `node`, `gh`, `mount`, and `ping`.
+- Prevented nested structural elements from being extracted twice.
+- Added typed preformatted blocks for terminal commands, configuration, paths, source code, output, YAML, JSON, and generic examples.
+- Replaced generic “Command to run” labeling with type-specific reader guidance.
+- Reduced per-paragraph card decoration, token-count labels, and redundant token chips.
+- Added an actual P4 priority path and stopped inheriting keyword priority from section headings.
+- This build is experimental and does not replace stable v1.3.2.
+
 ## 1.3.2
 
 - Fixed `gh` being detected inside ordinary words such as `right` and `slightly`.

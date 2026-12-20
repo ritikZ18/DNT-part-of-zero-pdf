@@ -1,6 +1,6 @@
 {
   "name": "dnt-part-of-zero-pdf",
-  "version": "1.3.2",
+  "version": "1.4.0-experimental.1",
   "private": true,
   "description": "Source-preserving local-first documentation reader browser extension",
   "scripts": {

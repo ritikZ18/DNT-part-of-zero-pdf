@@ -18,13 +18,15 @@
   function parse() {
     const root = sourceRoot();
     let currentHeading = document.title;
+    const selected = [...root.querySelectorAll(BLOCK_SELECTOR)];
 
-    return [...root.querySelectorAll(BLOCK_SELECTOR)]
+    return selected
       .filter((element) => {
         const isNestedImage = element.tagName === "IMG" && element.closest("figure");
         const nestedInCallout = element.closest(".archwiki-template-box") && !element.classList.contains("archwiki-template-box");
         const text = element.innerText?.trim() || element.alt?.trim() || "";
-        return visible(element) && !isNestedImage && !nestedInCallout && !element.closest(IGNORE_SELECTOR) && (text.length > 0 || ["IMG", "FIGURE"].includes(element.tagName));
+        const nestedInSelectedStructure = element.parentElement?.closest("ul, ol, dl, table, figure, .archwiki-template-box");
+        return visible(element) && !isNestedImage && !nestedInCallout && !nestedInSelectedStructure && !element.closest(IGNORE_SELECTOR) && (text.length > 0 || ["IMG", "FIGURE"].includes(element.tagName));
       })
       .map((element, index) => {
         const tag = element.tagName.toLowerCase();
@@ -52,8 +54,9 @@
           })
           .filter((annotation) => annotation.text);
         const annotations = image ? [] : DNT.semanticDetector.detect(text, sourceAnnotations);
-        if (tag === "pre" && !annotations.some((annotation) => annotation.kind === "command")) {
-          annotations.unshift({ text: text.slice(0, 240), kind: "command", start: 0, end: Math.min(240, text.length) });
+        const technicalType = tag === "pre" ? classifyTechnicalBlock(text, element) : null;
+        if (technicalType === "shell-command" && !annotations.some((annotation) => annotation.kind === "command")) {
+          annotations.unshift({ text: text.slice(0, 240), kind: "command", confidence: 1, evidence: "pre-shell", start: 0, end: Math.min(240, text.length) });
         }
         const semanticProfile = DNT.semanticDetector.profile(annotations, text);
 
@@ -64,7 +67,7 @@
           : /^h/.test(tag)
           ? "heading"
           : tag === "pre"
-            ? "command"
+            ? technicalType === "shell-command" ? "command" : "technical-block"
             : tag === "blockquote"
               ? "callout"
               : tag === "table"
@@ -91,6 +94,7 @@
           wordCount: text.split(/\s+/).length,
           annotations,
           semanticProfile,
+          technicalType,
           commands: annotations.filter((annotation) => ["command", "flag", "key"].includes(annotation.kind)).map((annotation) => annotation.text),
           image: image ? {
             src: image.currentSrc || image.src,
@@ -103,5 +107,19 @@
       });
   }
 
-  DNT.contentParser = { parse };
+  function classifyTechnicalBlock(text, element) {
+    const value = text.trim();
+    const language = [...element.classList, ...(element.querySelector("code")?.classList || [])].join(" ").toLowerCase();
+    if (/language-(?:json)|\bjson\b/.test(language) || /^[\[{]/.test(value)) return "json";
+    if (/language-(?:ya?ml)|\bya?ml\b/.test(language) || /^(?:apiVersion|kind|metadata):/m.test(value)) return "yaml";
+    if (/language-(?:py|python|js|jsx|ts|tsx|go|java|rust|c|cpp)\b/.test(language) || /^(?:def |function |class |const |let |func |package )/m.test(value)) return "source-code";
+    if (/^(?:\/?[\w.-]+\/)*[\w.-]+(?:\.conf|\.cfg|\.ini|\.service)?$/.test(value) && value.startsWith("/")) return "file-path";
+    if (/^(?:[A-Z][A-Z0-9_]*=[^\n]+\n?)+$/.test(value)) return "configuration";
+    if (/^(?:[$#]\s*)?(?:sudo\s+)?(?:kubectl|docker|helm|git|gh|go|python3?|pip3?|npm|systemctl|journalctl|apt|dnf|yum|pacman|pacstrap|arch-chroot|mount|ping|cat|make)\b/m.test(value)) return "shell-command";
+    if (/^(?:NAME|STATUS|ERROR|warning:|usage:)/im.test(value)) return "terminal-output";
+    if (/^[a-z][\w-]*:\s+\S+/im.test(value)) return "configuration";
+    return "preformatted";
+  }
+
+  DNT.contentParser = { parse, classifyTechnicalBlock };
 })();

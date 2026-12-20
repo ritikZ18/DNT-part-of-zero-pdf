@@ -15,7 +15,9 @@ load("reader/priority-engine.js");
 load("reader/journey-builder.js");
 load("performance/cache-manager.js");
 load("reader/semantic-detector.js");
+load("reader/content-parser.js");
 load("reader/layout-assessor.js");
+load("reader/source-mapper.js");
 load("reader/reader-renderer.js");
 
 const DNT = context.globalThis.DNT;
@@ -66,6 +68,36 @@ assert.match(shortcutMarkup, /aria-label="\^G means Ctrl\+G in this documentatio
 const picoSentence = DNT.semanticDetector.detect("Hard-Wrap Unlike Pico, nano does not automatically wrap the line during typing.");
 assert.equal(picoSentence.some((item) => item.kind === "command" && /Unlike Pico/i.test(item.text)), false, "command detection must not swallow following prose");
 
+for (const sentence of [
+  "Go through the following steps.",
+  "Make your choice before continuing.",
+  "The cat is shown in the example.",
+  "Set theory is outside this guide.",
+  "The node represents a concept.",
+  "Mount Everest is tall.",
+  "Although more memory is needed to boot."
+]) {
+  assert.equal(DNT.semanticDetector.detect(sentence).some((item) => item.kind === "command"), false, `ordinary prose must not become a command: ${sentence}`);
+}
+assert.ok(DNT.semanticDetector.detect("Run go test ./...").some((item) => item.kind === "command"), "an explicit action should retain a Go command");
+assert.ok(DNT.semanticDetector.detect("Execute make build").some((item) => item.kind === "command"), "an explicit action should retain a Make command");
+
+const fakePre = (classes = []) => ({ classList: classes, querySelector: () => null });
+assert.equal(DNT.contentParser.classifyTechnicalBlock("$ pacman -Syu", fakePre()), "shell-command");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("LANG=en_US.UTF-8", fakePre()), "configuration");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("/etc/locale.conf", fakePre()), "file-path");
+assert.equal(DNT.contentParser.classifyTechnicalBlock('{"enabled":true}', fakePre()), "json");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("apiVersion: v1\nkind: Pod", fakePre()), "yaml");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("NAME STATUS AGE", fakePre()), "terminal-output");
+assert.equal(DNT.contentParser.classifyTechnicalBlock("def main():\n  pass", fakePre(["language-python"])), "source-code");
+assert.equal(DNT.priorityEngine.classify({ ...block("Diagram", "image"), image: { src: "diagram.png" } }).priority, "P4");
+const configurationMarkup = DNT.readerRenderer.blockMarkup({
+  ...block("LANG=en_US.UTF-8", "technical-block"),
+  priority: "P2", technicalType: "configuration", annotations: [], semanticProfile: {}, sourceUrl: "https://example.com/docs"
+});
+assert.match(configurationMarkup, /Configuration value/);
+assert.doesNotMatch(configurationMarkup, /Run in terminal/);
+
 const documentationCases = [
   ["Kubernetes", "Run kubectl apply -f ./pod.yaml with --namespace=demo and KUBECONFIG.", ["command", "flag", "path", "environment"]],
   ["Docker", "Use docker run -it --name web nginx and set DOCKER_HOST.", ["command", "flag", "environment"]],
@@ -115,7 +147,7 @@ for (const kind of ["command", "flag", "path", "key", "reference", "environment"
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.version, "1.3.2");
+assert.equal(manifest.version, "1.4.0.1");
 assert.ok(manifest.content_scripts[0].js.includes("performance/task-scheduler.js"));
 assert.ok(manifest.content_scripts[0].js.includes("reader/semantic-detector.js"));
 assert.ok(manifest.content_scripts[0].js.includes("reader/layout-assessor.js"));
